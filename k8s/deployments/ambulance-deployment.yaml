@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ambulance-service
+  labels:
+    app: ambulance-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ambulance-service
+  template:
+    metadata:
+      labels:
+        app: ambulance-service
+    spec:
+      containers:
+        - name: ambulance-service
+          image: nithish0438/ambulance-service:v2
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8010
+          volumeMounts:
+            - name: sqlite-storage
+              mountPath: /data
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "150m"
+      volumes:
+        - name: sqlite-storage
+          persistentVolumeClaim:
+            claimName: hospital-sqlite-pvc

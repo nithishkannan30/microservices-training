@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hospital Management Portal</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; }
+    header { background: #0284c7; color: #fff; padding: 18px 28px; }
+    header h1 { margin: 0; font-size: 1.5rem; }
+    header p { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.9; }
+    nav { background: #0369a1; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 28px; }
+    nav button { background: rgba(255,255,255,0.12); color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; text-transform: capitalize; }
+    nav button:hover, nav button.active { background: #fff; color: #0369a1; }
+    main { max-width: 1000px; margin: 28px auto; padding: 0 20px; }
+    .panel { background: #fff; border-radius: 10px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.07); }
+    .panel-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .badge { background: #dcfce7; color: #166534; padding: 4px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+    form { display: flex; flex-wrap: wrap; gap: 10px; background: #f8fafc; padding: 14px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #e2e8f0; }
+    form input { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; flex: 1; min-width: 140px; }
+    form button { background: #0284c7; color: #fff; border: none; padding: 9px 18px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    form button:hover { background: #0369a1; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; color: #475569; text-transform: uppercase; font-size: 0.75rem; }
+    .del-btn { background: #ef4444; color: #fff; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 0.8rem; }
+    .del-btn:hover { background: #dc2626; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Hospital Microservices Portal</h1>
+    <p>SQLite Persistent Storage &bull; K3s &bull; NGINX Ingress</p>
+  </header>
+  <nav id="navbar"></nav>
+  <main>
+    <div class="panel" id="view">Loading...</div>
+  </main>
+
+  <script>
+    const SCHEMAS = {
+      patients: ["id", "name", "issue"],
+      doctors: ["id", "name", "specialization"],
+      appointments: ["id", "patient", "doctor", "date"],
+      billing: ["id", "patient", "amount_inr", "status"],
+      pharmacy: ["id", "medicine", "stock"],
+      labs: ["id", "test", "status"],
+      rooms: ["id", "type", "available"],
+      staff: ["id", "name", "role"],
+      inventory: ["id", "item", "quantity"],
+      ambulances: ["id", "vehicle", "status"]
+    };
+
+    let currentTab = "doctors";
+
+    function renderNav() {
+      const nav = document.getElementById("navbar");
+      nav.innerHTML = Object.keys(SCHEMAS).map(tab =>
+        `<button class="${tab === currentTab ? 'active' : ''}" onclick="selectTab('${tab}')">${tab}</button>`
+      ).join("");
+    }
+
+    function selectTab(tab) {
+      currentTab = tab;
+      renderNav();
+      loadTabData();
+    }
+
+    async function loadTabData() {
+      const view = document.getElementById("view");
+      const fields = SCHEMAS[currentTab];
+      try {
+        const res = await fetch(`/${currentTab}`);
+        const json = await res.json();
+        const rows = json.data || [];
+
+        const inputsHtml = fields.map(f =>
+          `<input name="${f}" placeholder="${f === 'id' ? 'ID (optional)' : f.toUpperCase()}" ${f !== 'id' ? 'required' : ''} />`
+        ).join("");
+
+        const thead = "<tr>" + fields.map(f => `<th>${f}</th>`).join("") + "<th>Action</th></tr>";
+        const tbody = rows.length ? rows.map(r => `
+          <tr>
+            ${fields.map(f => `<td>${r[f] ?? ""}</td>`).join("")}
+            <td><button class="del-btn" onclick="deleteRecord('${r.id}')">Delete</button></td>
+          </tr>
+        `).join("") : `<tr><td colspan="${fields.length + 1}">No records yet. Add one above!</td></tr>`;
+
+        view.innerHTML = `
+          <div class="panel-top">
+            <div>
+              <h2 style="margin:0; text-transform:capitalize;">${currentTab} Management</h2>
+              <small style="color:#64748b;">Backend: <b>${json.service}</b> (Port ${json.port}) &bull; SQLite DB</small>
+            </div>
+            <span class="badge">${json.status}</span>
+          </div>
+          <form onsubmit="addRecord(event)">
+            ${inputsHtml}
+            <button type="submit">+ Add ${currentTab.slice(0, -1)}</button>
+          </form>
+          <table><thead>${thead}</thead><tbody>${tbody}</tbody></table>
+        `;
+      } catch (err) {
+        view.innerHTML = `<p style="color:#dc2626;">Error loading ${currentTab}: ${err.message}</p>`;
+      }
+    }
+
+    async function addRecord(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const payload = {};
+      formData.forEach((val, key) => { if (val.trim()) payload[key] = val.trim(); });
+
+      await fetch(`/${currentTab}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: payload })
+      });
+      loadTabData();
+    }
+
+    async function deleteRecord(id) {
+      await fetch(`/${currentTab}/${id}`, { method: "DELETE" });
+      loadTabData();
+    }
+
+    renderNav();
+    loadTabData();
+  </script>
+</body>
+</html>

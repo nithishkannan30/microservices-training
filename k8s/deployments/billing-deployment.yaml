@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-service
+  labels:
+    app: billing-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: billing-service
+  template:
+    metadata:
+      labels:
+        app: billing-service
+    spec:
+      containers:
+        - name: billing-service
+          image: nithish0438/billing-service:v2
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8004
+          volumeMounts:
+            - name: sqlite-storage
+              mountPath: /data
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "150m"
+      volumes:
+        - name: sqlite-storage
+          persistentVolumeClaim:
+            claimName: hospital-sqlite-pvc

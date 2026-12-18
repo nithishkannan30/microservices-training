@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ambulance-service
+spec:
+  type: ClusterIP
+  selector:
+    app: ambulance-service
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8010
